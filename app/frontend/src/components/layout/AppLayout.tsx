@@ -11,16 +11,18 @@ import {
   Map,
   Menu,
   Settings,
+  ShieldCheck,
   Sparkles,
   Target,
   UserRound,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { useAuth } from "../../context/AuthContext";
 import { api } from "../../services/api";
 import { Logo, Pill } from "../ui";
+import { ThemeToggle } from "../common/ThemeToggle";
 
 const navigation = [
   { to: "/app", label: "Overview", icon: LayoutDashboard, end: true },
@@ -39,6 +41,10 @@ export function AppLayout() {
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(3);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [topbarMenuOpen, setTopbarMenuOpen] = useState(false);
+
+  const sidebarMenuRef = useRef<HTMLDivElement>(null);
+  const topbarMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api.notifications
@@ -51,12 +57,36 @@ export function AppLayout() {
       });
   }, []);
 
+  // Close menus when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        sidebarMenuRef.current &&
+        !sidebarMenuRef.current.contains(event.target as Node)
+      ) {
+        setUserMenuOpen(false);
+      }
+      if (
+        topbarMenuRef.current &&
+        !topbarMenuRef.current.contains(event.target as Node)
+      ) {
+        setTopbarMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   const handleLogout = async () => {
+    setUserMenuOpen(false);
+    setTopbarMenuOpen(false);
     await logout();
     navigate("/signin");
   };
 
   const displayName = user?.name || "Alex Morgan";
+  const userEmail = user?.email || "alex@example.com";
   const initials = displayName
     .split(" ")
     .map((n) => n[0])
@@ -111,55 +141,64 @@ export function AppLayout() {
             <span>Settings</span>
           </NavLink>
         </nav>
-        <div className="sidebar-footer" style={{ position: "relative" }}>
-          <div
+        <div className="sidebar-footer" ref={sidebarMenuRef}>
+          <button
+            type="button"
             className="avatar-btn"
-            style={{ display: "flex", alignItems: "center", gap: "9px", width: "100%", cursor: "pointer" }}
             onClick={() => setUserMenuOpen(!userMenuOpen)}
+            aria-expanded={userMenuOpen}
+            aria-label="User account menu"
           >
-            <div className="avatar">{initials}</div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <strong style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {displayName}
-              </strong>
-              <span>Pro learner</span>
+            <div className="avatar-wrapper">
+              <div className="avatar">{initials}</div>
+              <span className="avatar-status-badge" />
             </div>
-            <ChevronDown size={16} />
-          </div>
+            <div className="avatar-info">
+              <strong className="avatar-name">{displayName}</strong>
+              <span className="avatar-role">Pro Learner</span>
+            </div>
+            <ChevronDown size={16} className={`avatar-chevron ${userMenuOpen ? "open" : ""}`} />
+          </button>
 
           {userMenuOpen && (
-            <div
-              style={{
-                position: "absolute",
-                bottom: "60px",
-                left: "10px",
-                right: "10px",
-                background: "#0b1d3a",
-                border: "1px solid #1e3a64",
-                borderRadius: "10px",
-                padding: "8px",
-                boxShadow: "0 10px 30px rgba(0,0,0,0.4)",
-                zIndex: 50,
-              }}
-            >
-              <button
-                onClick={handleLogout}
-                style={{
-                  width: "100%",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "10px",
-                  padding: "8px 12px",
-                  background: "transparent",
-                  border: "none",
-                  color: "#ff8b8b",
-                  fontSize: "12px",
-                  fontWeight: 600,
-                  borderRadius: "6px",
-                  cursor: "pointer",
-                }}
+            <div className="profile-dropdown-menu">
+              <div className="menu-header">
+                <div className="menu-avatar">{initials}</div>
+                <div className="menu-header-text">
+                  <strong>{displayName}</strong>
+                  <span>{userEmail}</span>
+                </div>
+              </div>
+              <div className="menu-divider" />
+              <div className="menu-badge-row">
+                <span className="pro-badge"><ShieldCheck size={12} /> PRO MEMBER</span>
+                <span className="streak-badge">🔥 {profile?.streakDays || 12}d streak</span>
+              </div>
+              <div className="menu-divider" />
+              <Link
+                to="/app/profile"
+                className="menu-item"
+                onClick={() => setUserMenuOpen(false)}
               >
-                <LogOut size={15} /> Sign out
+                <UserRound size={16} />
+                <span>My Profile</span>
+              </Link>
+              <Link
+                to="/app/settings"
+                className="menu-item"
+                onClick={() => setUserMenuOpen(false)}
+              >
+                <Settings size={16} />
+                <span>Account Settings</span>
+              </Link>
+              <div className="menu-divider" />
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="menu-item sign-out-item"
+              >
+                <LogOut size={16} />
+                <span>Sign out</span>
               </button>
             </div>
           )}
@@ -181,14 +220,77 @@ export function AppLayout() {
             <span className="live-dot" /> Roadmap adapted today{" "}
             <Pill tone="green">On track</Pill>
           </div>
-          <Link
-            to="/app/notifications"
-            className="icon-button"
-            aria-label={`Notifications, ${unreadCount} unread`}
-          >
-            <Bell size={19} />
-            {unreadCount > 0 && <span>{unreadCount}</span>}
-          </Link>
+
+          <div className="topbar-actions">
+            <ThemeToggle />
+
+            <Link
+              to="/app/notifications"
+              className="icon-button"
+              aria-label={`Notifications, ${unreadCount} unread`}
+            >
+              <Bell size={18} />
+              {unreadCount > 0 && <span>{unreadCount}</span>}
+            </Link>
+
+            {/* Topbar User Profile Menu */}
+            <div className="topbar-user-wrap" ref={topbarMenuRef}>
+              <button
+                type="button"
+                className="topbar-profile-trigger"
+                onClick={() => setTopbarMenuOpen(!topbarMenuOpen)}
+                aria-expanded={topbarMenuOpen}
+                aria-label="Toggle user profile menu"
+              >
+                <div className="topbar-avatar">{initials}</div>
+                <span className="topbar-username">{displayName.split(" ")[0]}</span>
+                <ChevronDown size={14} className={`topbar-chevron ${topbarMenuOpen ? "open" : ""}`} />
+              </button>
+
+              {topbarMenuOpen && (
+                <div className="profile-dropdown-menu topbar-dropdown">
+                  <div className="menu-header">
+                    <div className="menu-avatar">{initials}</div>
+                    <div className="menu-header-text">
+                      <strong>{displayName}</strong>
+                      <span>{userEmail}</span>
+                    </div>
+                  </div>
+                  <div className="menu-divider" />
+                  <div className="menu-badge-row">
+                    <span className="pro-badge"><ShieldCheck size={12} /> PRO MEMBER</span>
+                    <span className="streak-badge">🔥 {profile?.streakDays || 12}d streak</span>
+                  </div>
+                  <div className="menu-divider" />
+                  <Link
+                    to="/app/profile"
+                    className="menu-item"
+                    onClick={() => setTopbarMenuOpen(false)}
+                  >
+                    <UserRound size={16} />
+                    <span>My Profile</span>
+                  </Link>
+                  <Link
+                    to="/app/settings"
+                    className="menu-item"
+                    onClick={() => setTopbarMenuOpen(false)}
+                  >
+                    <Settings size={16} />
+                    <span>Account Settings</span>
+                  </Link>
+                  <div className="menu-divider" />
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="menu-item sign-out-item"
+                  >
+                    <LogOut size={16} />
+                    <span>Sign out</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </header>
         <main className="content">
           <Outlet />
